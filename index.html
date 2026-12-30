@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#172c42">
+<title>My Attendance</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f7;color:#172c42;font:16px system-ui,-apple-system,sans-serif}main{max-width:480px;margin:auto;padding:24px 18px 40px}header{margin:8px 0 22px}h1{font-size:30px;margin:0;letter-spacing:-1px}h2{font-size:19px;margin:0 0 14px}p{margin:0;color:#526579}.card{background:white;border:1px solid #d9e3ec;border-radius:20px;padding:20px;margin-bottom:15px;box-shadow:0 3px 12px #172c4208}.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:1.5px;font-weight:700;color:#526579}.date{font-size:25px;font-weight:750;margin:8px 0 4px}.buttons{display:flex;gap:10px;margin-top:20px}button{font:inherit;font-weight:650;border:0;border-radius:12px;padding:13px 15px;cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid #426ed1;outline-offset:2px}.buttons button{flex:1}.present{background:#d3f4e4;color:#075c38}.absent{background:#ffe1dc;color:#902c20}.status{margin-top:12px;font-size:14px;min-height:20px}.stats{display:flex;align-items:center;gap:20px}.ring{width:90px;height:90px;flex-shrink:0;border-radius:50%;background:#e4ebf1;display:grid;place-items:center}.ring span{width:72px;height:72px;border-radius:50%;background:white;display:grid;place-items:center;font-size:19px;font-weight:750}.counts{display:grid;grid-template-columns:1fr 1fr;gap:8px 20px;flex:1}.counts b{display:block;font-size:22px}.counts small{color:#526579}.row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid #e4ebf1;gap:8px}.tag{font-size:13px;font-weight:700;padding:5px 9px;border-radius:20px}.edit{background:#eef3f7;color:#274761;font-size:13px;padding:8px 10px}.muted{font-size:14px}.field{width:100%;padding:10px;border:1px solid #bac9d6;border-radius:10px;font:inherit;margin-top:8px}.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.danger{color:#902c20;background:#ffe1dc}dialog{border:0;border-radius:18px;max-width:calc(100% - 32px);width:380px;color:#172c42}dialog::backdrop{background:#172c4270}summary{cursor:pointer;font-weight:650}#history{overflow-wrap:anywhere}
+</style>
+</head>
+<body><main>
+<header><h1>My Attendance</h1><p>Personal college attendance</p></header>
+<section class="card"><div class="eyebrow">Today</div><div class="date" id="today"></div><p>How was your attendance today?</p><div class="buttons"><button class="present" id="markP">✓ Present</button><button class="absent" id="markA">✕ Absent</button><button class="edit" id="markH">Holiday</button></div><div class="status" id="status" role="status"></div><p class="muted">Unmarked Sundays are treated as holidays. Mark other holidays above. Only Present and Absent entries count. You can mark a working Sunday if needed.</p></section>
+<section class="card"><h2>Attendance summary</h2><div class="stats"><div class="ring" id="ring"><span id="percent">—</span></div><div class="counts"><div><b id="total">0</b><small>Days logged</small></div><div><b id="pcount">0</b><small>Present</small></div><div><b id="acount">0</b><small>Absent</small></div></div></div></section>
+<section class="card"><h2>History</h2><div id="history"></div><button class="edit" id="add">+ Add past day</button></section>
+<section class="card"><h2>Photo record</h2><p class="muted">Take a photo of your college to keep with your personal record. Avoid including other people without permission.</p><label class="muted" for="photoDate" style="display:block;margin-top:14px">Photo date</label><input type="date" class="field" id="photoDate"><div class="tools"><button class="edit" id="camera">Take photo</button><button class="edit" id="gallery">Choose photo</button></div><input type="file" accept="image/*" capture="environment" id="cameraFile" hidden><input type="file" accept="image/*" id="galleryFile" hidden><p class="muted" id="photoStatus" role="status" style="margin-top:10px"></p><div id="photoList"></div></section>
+<section class="card"><details><summary>Backup &amp; restore</summary><p class="muted" style="margin-top:10px">Entries and photos are stored in this browser. Save a backup to move them to another phone or browser.</p><div class="tools"><button class="edit" id="export">Save backup</button><button class="edit" id="import">Restore backup</button><input id="file" type="file" accept="application/json,.json" hidden></div><p class="muted" id="backupStatus" role="status"></p></details></section>
+<dialog id="dialog"><form id="editForm"><h2>Edit attendance</h2><label>Date<input class="field" type="date" id="editDate" required></label><div class="buttons"><button type="button" class="present" id="editP">Present</button><button type="button" class="absent" id="editA">Absent</button><button type="button" class="edit" id="editH">Holiday</button></div><div class="tools"><button type="button" class="edit" id="cancel">Cancel</button><button type="button" class="danger" id="remove">Delete</button></div></form></dialog>
+</main><script>
+const $=id=>document.getElementById(id), key='myCollegeAttendance.v1';let records={},editing=null,storageOK=true;
+function dateKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function today(){return dateKey(new Date())}
+function pretty(s){return new Date(s+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'short',year:'numeric'})}
+function valid(r){return r&&typeof r==='object'&&!Array.isArray(r)&&Object.entries(r).every(([d,v])=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(new Date(d+'T12:00:00').getTime())&&dateKey(new Date(d+'T12:00:00'))===d&&d<=today()&&(v==='P'||v==='A'||v==='H'))}
+try{let r=JSON.parse(localStorage.getItem(key)||'{}');if(valid(r))records=r}catch(e){storageOK=false}
+function save(){try{localStorage.setItem(key,JSON.stringify(records));storageOK=true}catch(e){storageOK=false}render()}
+function render(){$('today').textContent=pretty(today());let v=records[today()]||(new Date(today()+'T12:00:00').getDay()===0?'H':null);$('status').textContent=(v==='P'?'Marked present today.':v==='A'?'Marked absent today.':v==='H'?'Holiday - not counted.':'No entry for today.')+(storageOK?'':' Storage unavailable. Save a backup.');let entries=Object.entries(records).sort((a,b)=>b[0].localeCompare(a[0]));let p=entries.filter(e=>e[1]==='P').length,n=entries.filter(e=>e[1]!=='H').length;let pct=n?Math.round(p/n*100):0;$('total').textContent=n;$('pcount').textContent=p;$('acount').textContent=n-p;$('percent').textContent=n?pct+'%':'—';$('ring').style.background=`conic-gradient(#16865b ${pct}%, #e4ebf1 0)`;let h=$('history');h.replaceChildren();if(!entries.length){let t=document.createElement('p');t.textContent='Your marked days will appear here.';h.append(t)}for(let [d,s] of entries){let row=document.createElement('div');row.className='row';let label=document.createElement('div');label.textContent=pretty(d);let tag=document.createElement('span');tag.className='tag '+(s==='P'?'present':'absent');tag.textContent=s==='P'?'Present':s==='A'?'Absent':'Holiday';let b=document.createElement('button');b.className='edit';b.textContent='Edit';b.onclick=()=>openEdit(d);row.append(label,tag,b);h.append(row)}}
+function mark(s){records[today()]=s;save()}
+$('markH').onclick=()=>mark('H');$('editH').onclick=()=>commit('H');$('markP').onclick=()=>mark('P');$('markA').onclick=()=>mark('A');
+function openEdit(d){editing=d;$('editDate').value=d||today();$('editDate').max=today();$('remove').hidden=!d;$('dialog').showModal()}
+function commit(s){let d=$('editDate').value;if(!$('editDate').reportValidity()||!d||d>today())return;if(editing&&editing!==d&&records[d]&&!confirm('Replace the existing entry for this date?'))return;if(editing&&editing!==d)delete records[editing];records[d]=s;save();$('dialog').close()}
+$('add').onclick=()=>openEdit(null);$('editP').onclick=()=>commit('P');$('editA').onclick=()=>commit('A');$('cancel').onclick=()=>$('dialog').close();$('remove').onclick=()=>{if(editing&&confirm('Delete this day’s entry?')){delete records[editing];save();$('dialog').close()}};
+$('export').onclick=()=>{let url=URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:'application/json'}));let a=document.createElement('a');a.href=url;a.download='attendance-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('import').onclick=()=>$('file').click();$('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let r=JSON.parse(await f.text());if(!valid(r))throw Error();if(confirm('Restore this backup? Entries on matching dates will be replaced.')){records={...records,...r};save();$('backupStatus').textContent='Backup restored.'}}catch(e){$('backupStatus').textContent='Could not read this backup.'}e.target.value=''};
+render();setInterval(render,60000);
+</script>
+<script>
+let photoDB;
+const photoReady=new Promise((resolve,reject)=>{
+  if(!window.indexedDB){reject(Error('Photo storage unavailable'));return}
+  const req=indexedDB.open('myAttendancePhotos',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('photos',{keyPath:'id'});
+  req.onsuccess=()=>{photoDB=req.result;resolve(photoDB)};
+  req.onerror=()=>reject(req.error);
+});
+photoReady.catch(()=>{$('photoStatus').textContent='Photo storage is unavailable in this browser. Open the app from a hosted web address.'});
+async function photoStore(mode,action){
+  await photoReady;
+  return new Promise((resolve,reject)=>{
+    const tx=photoDB.transaction('photos',mode), req=action(tx.objectStore('photos'));
+    tx.oncomplete=()=>resolve(req.result);
+    tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('Storage failed'));
+  });
+}
+async function allPhotos(){return await photoStore('readonly',s=>s.getAll())}
+async function showPhotos(){
+  try{
+    let list=await allPhotos(), box=$('photoList');box.replaceChildren();
+    list.sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+    for(let item of list){
+      let row=document.createElement('div');row.className='row';
+      let img=document.createElement('img');img.src=item.data;img.alt='College photo for '+item.date;
+      img.style.cssText='width:70px;height:70px;object-fit:cover;border-radius:10px';
+      let link=document.createElement('a');link.href=item.data;link.target='_blank';link.rel='noopener';link.append(img);
+      let label=document.createElement('span');label.textContent=pretty(item.date);label.className='muted';
+      let del=document.createElement('button');del.className='danger';del.textContent='Delete';
+      del.onclick=async()=>{if(confirm('Delete this photo?')){try{await photoStore('readwrite',s=>s.delete(item.id));await showPhotos()}catch(e){$('photoStatus').textContent='Could not delete photo.'}}};
+      row.append(link,label,del);box.append(row);
+    }
+  }catch(e){$('photoStatus').textContent='Could not open photo storage.'}
+}
+function readImage(file){
+  return new Promise((resolve,reject)=>{
+    const url=URL.createObjectURL(file), img=new Image();
+    img.onload=()=>{try{let scale=Math.min(1,1600/Math.max(img.width,img.height)), c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);resolve(c.toDataURL('image/jpeg',0.85))}catch(e){reject(e)}finally{URL.revokeObjectURL(url)}};
+    img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Unsupported image'))};img.src=url;
+  });
+}
+$('photoDate').value=today();$('photoDate').max=today();
+function canTake(){return $('photoDate').reportValidity()&&$('photoDate').value&&$('photoDate').value<=today()}
+$('camera').onclick=()=>{if(canTake())$('cameraFile').click()};
+$('gallery').onclick=()=>{if(canTake())$('galleryFile').click()};
+async function addPhoto(e){
+  let f=e.target.files[0];if(!f)return;
+  try{
+    if(!canTake())throw Error();
+    let data=await readImage(f), date=$('photoDate').value;
+    let id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+    await photoStore('readwrite',s=>s.put({id,date,data}));
+    $('photoStatus').textContent='Photo saved for '+pretty(date)+'.';await showPhotos();
+  }catch(err){$('photoStatus').textContent='Could not save photo. Check browser storage or try a JPG or PNG.'}
+  e.target.value='';
+}
+$('cameraFile').onchange=addPhoto;$('galleryFile').onchange=addPhoto;
+$('export').onclick=async()=>{
+  try{
+    let photos=await allPhotos(), data=JSON.stringify({version:2,records,photos});
+    let url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+    let a=document.createElement('a');a.href=url;a.download='attendance-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  }catch(e){$('backupStatus').textContent='Could not create a backup of photos.'}
+};
+$('file').onchange=async e=>{
+  let f=e.target.files[0];if(!f)return;
+  try{
+    let data=JSON.parse(await f.text()), r=data.version===2?data.records:data, photos=data.version===2?data.photos:[];
+    if(!valid(r)||!Array.isArray(photos)||!photos.every(p=>p&&typeof p.id==='string'&&valid({[p.date]:'H'})&&typeof p.data==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(p.data)))throw Error();
+    if(confirm('Restore this backup? Matching entries will be replaced.')){
+      for(let p of photos)await photoStore('readwrite',s=>s.put(p));
+      records={...records,...r};save();await showPhotos();$('backupStatus').textContent='Backup restored.';
+    }
+  }catch(err){$('backupStatus').textContent='Could not restore backup. Check the file and available storage.'}
+  e.target.value='';
+};
+showPhotos();
+</script>
+<script>if("serviceWorker" in navigator && location.protocol !== "file:"){navigator.serviceWorker.register("./sw.js").catch(()=>{});}</script></body></html>
